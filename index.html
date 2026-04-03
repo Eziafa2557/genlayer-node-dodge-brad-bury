@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GENLAYER — Node Dodge</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --bg:      #020510;
+  --panel:   #060d1f;
+  --border:  #0f2a5e;
+  --accent:  #00f0ff;
+  --accent2: #7b2fff;
+  --accent3: #ff2f7b;
+  --gold:    #ffd700;
+  --green:   #00ff88;
+  --text:    #c8e0ff;
+  --dim:     #3a5080;
+}
+
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background:var(--bg); color:var(--text);
+  font-family:'Share Tech Mono',monospace;
+  display:flex; flex-direction:column; align-items:center;
+  min-height:100vh; overflow:hidden; user-select:none;
+}
+body::after {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.06) 2px,rgba(0,0,0,0.06) 4px);
+}
+#starfield { position:fixed; inset:0; pointer-events:none; z-index:0; }
+
+#wrapper {
+  position:relative; z-index:1;
+  display:flex; flex-direction:column; align-items:center;
+  width:100%; max-width:520px; padding:8px; gap:5px;
+}
+
+/* ── TOP BAR ── */
+#topbar {
+  width:100%; display:flex; align-items:center;
+  justify-content:space-between; padding:6px 12px;
+  background:var(--panel); border:1px solid var(--border);
+  position:relative; overflow:hidden; gap:8px;
+}
+#topbar::after {
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+}
+.logo {
+  font-family:'Orbitron',sans-serif; font-weight:900; font-size:1rem;
+  color:var(--accent); text-shadow:0 0 10px var(--accent),0 0 22px var(--accent);
+  letter-spacing:3px; white-space:nowrap; flex-shrink:0;
+}
+.logo span { color:var(--accent3); text-shadow:0 0 10px var(--accent3); }
+#topbar-center { display:flex; align-items:center; justify-content:center; gap:12px; flex:1; }
+.chip { display:flex; align-items:center; gap:3px; font-size:0.67rem; white-space:nowrap; }
+.chip .lbl { color:var(--dim); }
+.chip .val { color:var(--text); }
+.chip.tk .lbl,.chip.tk .val { color:var(--gold); }
+.chip.lv .val { color:var(--accent2); font-family:'Orbitron',sans-serif; font-size:0.63rem; }
+#lives { display:flex; gap:3px; align-items:center; }
+.life { color:var(--accent3); font-size:0.82rem; transition:all .3s; }
+.life.lost { color:var(--dim); }
+#saving { font-size:0.55rem; color:var(--dim); letter-spacing:2px; opacity:0; transition:opacity .3s; white-space:nowrap; }
+#saving.on { opacity:1; }
+
+/* ── CANVAS ── */
+#canvas-wrap {
+  position:relative; width:100%;
+  border:1px solid var(--border); background:#030918;
+  box-shadow:0 0 24px rgba(0,240,255,0.07),inset 0 0 50px rgba(0,0,30,0.9);
+  overflow:hidden;
+}
+#canvas-wrap::before,#canvas-wrap::after {
+  content:''; position:absolute; left:0; right:0; height:2px; z-index:5;
+}
+#canvas-wrap::before { top:0; background:linear-gradient(90deg,transparent,var(--accent),transparent); }
+#canvas-wrap::after  { bottom:0; background:linear-gradient(90deg,transparent,var(--accent2),transparent); }
+#gameCanvas { display:block; width:100%; height:auto; }
+
+/* ── SCREENS ── */
+.screen {
+  position:absolute; inset:0; z-index:10;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px; padding:28px;
+  background:rgba(2,5,16,0.93); backdrop-filter:blur(4px);
+}
+.screen.hidden { display:none; }
+.scr-title {
+  font-family:'Orbitron',sans-serif; font-weight:900;
+  font-size:clamp(1.7rem,6vw,2.4rem); color:var(--accent);
+  text-shadow:0 0 20px var(--accent),0 0 44px var(--accent);
+  letter-spacing:5px; text-align:center;
+}
+.scr-sub { font-size:0.68rem; color:var(--dim); letter-spacing:3px; text-align:center; margin-top:-6px; }
+.inst-list { display:flex; flex-direction:column; gap:8px; text-align:center; }
+.inst-row { display:flex; align-items:center; justify-content:center; gap:8px; color:var(--text); font-size:0.73rem; }
+.inst-dim { color:var(--dim); font-size:0.65rem; justify-content:center; display:flex; }
+
+/* ── BRADBURY WALLET STRIP (replaces old wallet-strip) ── */
+#wallet-strip {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center;
+  border:1px solid var(--border); padding:8px 14px;
+  background:rgba(0,240,255,0.04); width:100%;
+}
+#btn-connect {
+  font-family:'Orbitron',sans-serif; font-size:0.6rem; letter-spacing:2px;
+  padding:5px 12px; background:transparent;
+  border:1px solid var(--accent2); color:var(--accent2);
+  cursor:pointer; transition:all .2s; text-transform:uppercase;
+}
+#btn-connect:hover { background:var(--accent2); color:var(--bg); }
+#btn-connect:disabled { opacity:0.5; cursor:default; }
+#wallet-status { font-size:0.6rem; color:var(--dim); letter-spacing:1px; }
+#wallet-status.ok { color:var(--green); }
+
+/* Network badge */
+#network-badge {
+  display:none; align-items:center; gap:5px;
+  font-size:0.55rem; letter-spacing:2px; color:var(--green);
+  border:1px solid rgba(0,255,136,0.3); padding:2px 8px;
+}
+#network-badge.show { display:flex; }
+#network-badge::before { content:''; width:5px; height:5px; border-radius:50%; background:var(--green); box-shadow:0 0 5px var(--green); animation:pulse-dot 2s infinite; }
+
+#player-name {
+  background:rgba(0,240,255,0.05); border:none; border-bottom:1px solid var(--accent);
+  color:var(--accent); font-family:'Share Tech Mono',monospace;
+  font-size:0.95rem; padding:10px 18px; text-align:center; outline:none;
+  letter-spacing:2px; width:220px; transition:box-shadow .3s;
+}
+#player-name:focus { box-shadow:0 3px 14px rgba(0,240,255,0.2); }
+#player-name::placeholder { color:var(--dim); }
+
+#btn-start {
+  font-family:'Orbitron',sans-serif; font-weight:700;
+  font-size:0.88rem; letter-spacing:4px; padding:14px 40px;
+  background:transparent; border:1px solid var(--accent); color:var(--accent);
+  cursor:pointer; position:relative; overflow:hidden;
+  transition:color .2s; text-transform:uppercase;
+  align-self:center; display:block; margin:4px auto 0;
+}
+#btn-start::before {
+  content:''; position:absolute; inset:0; background:var(--accent);
+  transform:translateX(-100%); transition:transform .2s; z-index:-1;
+}
+#btn-start:hover { color:var(--bg); }
+#btn-start:hover::before { transform:translateX(0); }
+#btn-start:active { transform:scale(.97); }
+
+.btn {
+  font-family:'Orbitron',sans-serif; font-weight:700;
+  font-size:0.72rem; letter-spacing:3px; padding:10px 26px;
+  background:transparent; border:1px solid var(--accent); color:var(--accent);
+  cursor:pointer; position:relative; overflow:hidden;
+  transition:color .2s; text-transform:uppercase;
+}
+.btn::before { content:''; position:absolute; inset:0; background:var(--accent); transform:translateX(-100%); transition:transform .2s; z-index:-1; }
+.btn:hover { color:var(--bg); }
+.btn:hover::before { transform:translateX(0); }
+.btn:active { transform:scale(.97); }
+.btn.danger { border-color:var(--accent3); color:var(--accent3); }
+.btn.danger::before { background:var(--accent3); }
+
+.score-card {
+  border:1px solid var(--border); padding:14px 30px;
+  background:rgba(0,0,0,0.45);
+  display:flex; flex-direction:column; align-items:center; gap:5px; min-width:210px;
+}
+.sc-lbl { font-size:0.6rem; color:var(--dim); letter-spacing:2px; }
+.sc-big { font-family:'Orbitron',sans-serif; font-size:1.5rem; color:var(--gold); }
+.sc-sm  { font-family:'Orbitron',sans-serif; font-size:0.9rem;  color:var(--gold); }
+
+/* Chain result badge shown after submit */
+#chain-result {
+  font-size:0.65rem; letter-spacing:1px; text-align:center;
+  padding:6px 12px; border:1px solid var(--border);
+  background:rgba(0,0,0,0.4); max-width:280px; line-height:1.6;
+  transition:all .3s; display:none;
+}
+#chain-result.show { display:block; }
+#chain-result.ok   { border-color:var(--green); color:var(--green); }
+#chain-result.warn { border-color:var(--gold);  color:var(--gold);  }
+#chain-result.err  { border-color:var(--accent3);color:var(--accent3); }
+
+/* Submit score button on game over */
+#btn-submit-score {
+  font-family:'Orbitron',sans-serif; font-weight:700;
+  font-size:0.68rem; letter-spacing:3px; padding:9px 24px;
+  background:transparent; border:1px solid var(--green); color:var(--green);
+  cursor:pointer; transition:all .2s; text-transform:uppercase;
+  display:none;
+}
+#btn-submit-score.show { display:block; }
+#btn-submit-score:hover { background:var(--green); color:var(--bg); }
+#btn-submit-score:disabled { opacity:0.5; cursor:default; background:transparent; color:var(--green); }
+
+/* Tx explorer link */
+#tx-link {
+  font-size:0.58rem; color:var(--dim); text-align:center;
+  text-decoration:none; letter-spacing:1px; display:none;
+}
+#tx-link.show { display:block; }
+#tx-link:hover { color:var(--accent); }
+
+/* Personal best banner on game over */
+#new-record {
+  font-size:0.62rem; color:var(--gold); letter-spacing:3px;
+  text-align:center; display:none;
+}
+#new-record.show { display:block; }
+
+/* ── BOTTOM BAR ── */
+#bottombar {
+  width:100%; display:flex; align-items:center; justify-content:space-between;
+  padding:5px 12px; background:var(--panel); border:1px solid var(--border);
+  font-size:0.67rem; color:var(--dim);
+}
+#bottombar span { color:var(--text); }
+#btn-mute {
+  background:transparent; border:1px solid var(--border); color:var(--dim);
+  font-size:0.78rem; cursor:pointer; padding:2px 7px; border-radius:3px;
+  transition:all .2s; flex-shrink:0; line-height:1;
+}
+#btn-mute:hover { border-color:var(--accent); color:var(--accent); }
+#btn-mute.muted { border-color:var(--accent3); color:var(--accent3); }
+
+/* ── LEADERBOARD ── */
+#leaderboard { width:100%; padding:10px; background:var(--panel); border:1px solid var(--border); }
+.lb-head {
+  font-family:'Orbitron',sans-serif; font-size:0.62rem; letter-spacing:3px;
+  color:var(--accent2); display:flex; align-items:center; gap:6px; margin-bottom:8px;
+}
+.lb-head::after { content:''; flex:1; height:1px; background:var(--border); }
+.lb-tabs { display:flex; gap:6px; margin-bottom:8px; }
+.lb-tab {
+  font-size:0.6rem; letter-spacing:2px; padding:3px 10px; cursor:pointer;
+  border:1px solid var(--border); color:var(--dim); background:transparent; transition:all .2s;
+}
+.lb-tab.active { border-color:var(--accent); color:var(--accent); }
+.lb-row {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:4px 0; border-bottom:1px solid rgba(15,42,94,0.4); font-size:0.7rem;
+}
+.lb-row:last-child { border-bottom:none; }
+.lb-rank { width:22px; color:var(--dim); }
+.lb-name { flex:1; padding:0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lb-score { font-family:'Orbitron',sans-serif; font-size:0.62rem; color:var(--gold); }
+.lb-tokens { font-size:0.58rem; color:var(--gold); opacity:0.7; padding-left:6px; white-space:nowrap; }
+.r1{color:var(--gold);} .r2{color:#c0c0c0;} .r3{color:#cd7f32;}
+.lb-empty { color:var(--dim); font-size:0.68rem; text-align:center; padding:8px; }
+.chain-dot { width:6px; height:6px; border-radius:50%; background:var(--dim); display:inline-block; margin-right:4px; }
+.chain-dot.live { background:var(--green); box-shadow:0 0 6px var(--green); animation:pulse-dot 2s infinite; }
+@keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* Faucet hint in leaderboard */
+#lb-faucet {
+  display:none; font-size:0.57rem; color:var(--dim); text-align:center;
+  padding:4px 0; letter-spacing:1px;
+}
+#lb-faucet a { color:var(--accent2); text-decoration:none; }
+#lb-faucet a:hover { color:var(--accent); }
+#lb-faucet.show { display:block; }
+
+/* ── TOUCH D-PAD ── */
+#touch-controls { display:none; width:100%; justify-content:space-between; align-items:center; padding:6px 10px; gap:10px; }
+@media (max-width:600px),(pointer:coarse) { #touch-controls { display:flex; } }
+.dpad { display:grid; grid-template-columns:repeat(3,44px); grid-template-rows:repeat(3,44px); gap:3px; }
+.dp {
+  background:rgba(0,240,255,0.07); border:1px solid var(--border);
+  color:var(--accent); font-size:1rem; display:flex; align-items:center; justify-content:center;
+  cursor:pointer; border-radius:4px; -webkit-tap-highlight-color:transparent; touch-action:none; transition:background .1s;
+}
+.dp:active,.dp.on { background:rgba(0,240,255,0.25); border-color:var(--accent); }
+.dp-c { background:rgba(123,47,255,0.12); border-color:var(--accent2); color:var(--accent2); font-size:0.62rem; font-family:'Orbitron',sans-serif; }
+
+/* ── MISC ── */
+#flash { position:fixed; inset:0; pointer-events:none; z-index:9998; opacity:0; background:rgba(255,47,123,0.28); transition:opacity .05s; }
+#flash.on { opacity:1; }
+#lvlbanner {
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%) scale(.8);
+  font-family:'Orbitron',sans-serif; font-weight:900;
+  font-size:clamp(1.1rem,4vw,1.7rem); color:var(--accent2);
+  text-shadow:0 0 18px var(--accent2); letter-spacing:4px;
+  z-index:20; opacity:0; pointer-events:none; transition:all .3s; white-space:nowrap;
+}
+#lvlbanner.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+</style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+<div id="flash"></div>
+
+<div id="wrapper">
+
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <div class="logo">GEN<span>LAYER</span></div>
+    <div id="topbar-center">
+      <div class="chip tk"><span class="lbl">◆</span><span class="val" id="hud-tokens">0</span></div>
+      <div class="chip lv"><span class="lbl">LVL</span><span class="val" id="hud-level">1</span></div>
+      <div id="lives">
+        <div class="life" id="l1">♦</div>
+        <div class="life" id="l2">♦</div>
+        <div class="life" id="l3">♦</div>
+      </div>
+      <div id="saving">SAVING...</div>
+    </div>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-wrap">
+    <canvas id="gameCanvas"></canvas>
+    <div id="lvlbanner">LEVEL UP!</div>
+
+    <!-- Welcome Screen -->
+    <div class="screen" id="scr-welcome">
+      <div class="scr-title">GENLAYER</div>
+      <div class="scr-sub">NODE DODGE  ·  PLAYVERSE EDITION</div>
+      <div class="inst-list">
+        <div class="inst-row"><span style="color:var(--accent3)">●</span><span>DODGE corrupted NODES</span></div>
+        <div class="inst-row"><span style="color:var(--gold)">◆</span><span>COLLECT GEN TOKENS</span></div>
+        <div class="inst-dim">Mouse · Arrow Keys · WASD · D-Pad</div>
+      </div>
+
+      <!-- Bradbury wallet connect -->
+      <div id="wallet-strip">
+        <button id="btn-connect">CONNECT WALLET</button>
+        <span id="wallet-status">NOT CONNECTED</span>
+        <div id="network-badge">BRADBURY TESTNET</div>
+      </div>
+
+      <input type="text" id="player-name" placeholder="ENTER YOUR NAME" maxlength="12" autocomplete="off" spellcheck="false">
+      <button id="btn-start">INITIALIZE</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div class="screen hidden" id="scr-gameover">
+      <div class="scr-title" style="color:var(--accent3);text-shadow:0 0 20px var(--accent3)">GAME OVER</div>
+      <div class="score-card">
+        <div class="sc-lbl">FINAL SCORE</div>
+        <div class="sc-big" id="go-score">0</div>
+        <div class="sc-lbl" style="margin-top:6px">GEN TOKENS COLLECTED</div>
+        <div class="sc-sm" id="go-tokens">0</div>
+      </div>
+      <div id="new-record">🏆 NEW PERSONAL BEST ON-CHAIN!</div>
+      <div id="chain-result"></div>
+      <button id="btn-submit-score">⬡ SAVE TO BRADBURY</button>
+      <a id="tx-link" target="_blank" rel="noreferrer">VIEW TRANSACTION ↗</a>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        <button class="btn" id="btn-retry">RETRY</button>
+        <button class="btn danger" id="btn-menu">MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOUCH D-PAD -->
+  <div id="touch-controls">
+    <div class="dpad">
+      <div></div><div class="dp" id="dp-up">▲</div><div></div>
+      <div class="dp" id="dp-left">◀</div>
+      <div class="dp dp-c" id="dp-c">GL</div>
+      <div class="dp" id="dp-right">▶</div>
+      <div></div><div class="dp" id="dp-down">▼</div><div></div>
+    </div>
+    <div style="font-size:.6rem;color:var(--dim);text-align:right;line-height:1.9">
+      GENLAYER ARCADE<br><span style="color:var(--text)">v2.0</span><br>
+      BEST: <span id="mob-best" style="color:var(--gold)">0</span>
+    </div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div id="bottombar">
+    <div>SCORE: <span id="hud-score">0</span></div>
+    <div>BEST: <span id="hud-best">0</span></div>
+    <div>TIME: <span id="hud-time">00:00</span></div>
+    <button id="btn-mute" title="Toggle Sound">🔊</button>
+  </div>
+
+  <!-- LEADERBOARD -->
+  <div id="leaderboard">
+    <div class="lb-head">
+      <span class="chain-dot" id="chain-dot"></span>
+      ⬡ LEADERBOARD
+    </div>
+    <div class="lb-tabs">
+      <button class="lb-tab active" id="tab-local" onclick="switchTab('local')">LOCAL</button>
+      <button class="lb-tab" id="tab-chain" onclick="switchTab('chain')">ON-CHAIN</button>
+    </div>
+    <div id="lb-body"><div class="lb-empty">NO SCORES YET</div></div>
+    <div id="lb-faucet">Need GEN tokens? <a href="https://testnet-faucet.genlayer.foundation" target="_blank">Get from faucet ↗</a></div>
+  </div>
+
+</div><!-- /wrapper -->
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════════
+//  BRADBURY NETWORK CONFIG
+// ═══════════════════════════════════════════════════════
+const BRADBURY_RPC      = 'https://rpc-bradbury.genlayer.com';
+const BRADBURY_CHAIN_ID = 4221;
+const BRADBURY_CHAIN_HEX = '0x107D';
+const BRADBURY_EXPLORER = 'https://explorer-bradbury.genlayer.com';
+
+// ⬇ Paste your deployed contract address here after running:
+//   genlayer network testnet-bradbury
+//   genlayer deploy --contract node_dodge_leaderboard.py
+const CONTRACT_ADDRESS  = '0xYOUR_BRADBURY_CONTRACT_ADDRESS';
+
+// ═══════════════════════════════════════════════════════
+//  GENLAYER BRADBURY BRIDGE
+// ═══════════════════════════════════════════════════════
+const Chain = (() => {
+  let account   = null;
+  let connected = false;
+
+  // ── Raw RPC call to Bradbury ──────────────────────────
+  async function rpc(method, params = []) {
+    const res = await fetch(BRADBURY_RPC, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message || 'RPC error');
+    return data.result;
+  }
+
+  // ── Read (view) contract method ───────────────────────
+  async function readContract(method, args = []) {
+    return rpc('gen_call', [{ to: CONTRACT_ADDRESS, data: { method, args } }]);
+  }
+
+  // ── Write contract via MetaMask ───────────────────────
+  async function writeContract(method, args = []) {
+    if (!account) throw new Error('Wallet not connected');
+
+    const payload = {
+      jsonrpc: '2.0', id: 1,
+      method:  'gen_sendTransaction',
+      params:  [{ from: account, to: CONTRACT_ADDRESS, data: { method, args } }]
+    };
+
+    // Send through MetaMask's eth_sendTransaction so user signs it
+    const txHash = await window.ethereum.request({
+      method: 'eth_sendTransaction',
+      params: [{
+        from:  account,
+        to:    CONTRACT_ADDRESS,
+        data:  '0x' + btoa(JSON.stringify({ method, args }))
+          .split('').map(c => c.charCodeAt(0).toString(16).padStart(2,'0')).join(''),
+        value: '0x0',
+      }]
+    });
+    return txHash;
+  }
+
+  // ── Direct gen_sendRawTransaction (no MetaMask signing needed for testnet) ──
+  async function writeContractDirect(method, args = []) {
+    return rpc('gen_sendTransaction', [{
+      from: account,
+      to:   CONTRACT_ADDRESS,
+      data: { method, args }
+    }]);
+  }
+
+  // ── Poll for transaction receipt ──────────────────────
+  async function waitForTx(txHash, timeoutMs = 90000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const receipt = await rpc('gen_getTransactionReceipt', [txHash]);
+        if (receipt && ['ACCEPTED', 'FINALIZED'].includes(receipt.status)) return receipt;
+        if (receipt && receipt.status === 'FAILED') throw new Error('Transaction failed on-chain');
+      } catch(e) {
+        if (e.message.includes('failed on-chain')) throw e;
+      }
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    throw new Error('Transaction timed out');
+  }
+
+  // ── Add / switch to Bradbury in MetaMask ─────────────
+  async function ensureBradburyNetwork() {
+    try {
+      await window.ethereum.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: BRADBURY_CHAIN_HEX }]
+      });
+    } catch(e) {
+      if (e.code === 4902) {
+        await window.ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId:           BRADBURY_CHAIN_HEX,
+            chainName:         'GenLayer Testnet Bradbury',
+            rpcUrls:           [BRADBURY_RPC],
+            nativeCurrency:    { name: 'GEN', symbol: 'GEN', decimals: 18 },
+            blockExplorerUrls: [BRADBURY_EXPLORER],
+          }]
+        });
+      } else {
+        throw e;
+      }
+    }
+  }
+
+  return {
+    isConnected() { return connected; },
+    getAccount()  { return account;   },
+
+    // ── Connect MetaMask to Bradbury ──────────────────────
+    async connect() {
+      if (!window.ethereum) throw new Error('No wallet found. Install MetaMask.');
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      account = accounts[0];
+      await ensureBradburyNetwork();
+
+      // Verify contract exists by calling a view method
+      try {
+        await readContract('get_stats', []);
+      } catch(e) {
+        // Contract not deployed yet — still mark as connected but warn
+        if (CONTRACT_ADDRESS === '0xYOUR_BRADBURY_CONTRACT_ADDRESS') {
+          throw new Error('Set CONTRACT_ADDRESS in the code first!');
+        }
+        console.warn('Contract read failed:', e.message);
+      }
+
+      connected = true;
+
+      // Update chain dot + status
+      document.getElementById('chain-dot').classList.add('live');
+      document.getElementById('wallet-status').textContent =
+        account.slice(0,6) + '...' + account.slice(-4) + ' ✓';
+      document.getElementById('wallet-status').classList.add('ok');
+      document.getElementById('network-badge').classList.add('show');
+      document.getElementById('btn-connect').textContent = 'CONNECTED';
+      document.getElementById('btn-connect').disabled = true;
+      document.getElementById('lb-faucet').classList.add('show');
+
+      // Watch for account/chain changes
+      window.ethereum.on('accountsChanged', accs => {
+        account = accs[0] || null;
+        if (!account) { connected = false; location.reload(); }
+      });
+      window.ethereum.on('chainChanged', () => location.reload());
+
+      return account;
+    },
+
+    // ── Submit score to Bradbury ──────────────────────────
+    async submitScore(score, tokens) {
+      if (!connected) return null;
+      const scoreStr  = String(Math.floor(Number(score)));
+      const tokenStr  = String(Math.floor(Number(tokens)));
+      const txHash = await writeContractDirect('submit_score', [scoreStr, tokenStr]);
+      return { txHash };
+    },
+
+    // ── Poll until tx finalised ───────────────────────────
+    async waitForTx(txHash) {
+      return waitForTx(txHash);
+    },
+
+    // ── Read leaderboard from chain ───────────────────────
+    async getLeaderboard() {
+      try {
+        const raw = await readContract('get_leaderboard', []);
+        return JSON.parse(raw || '[]');
+      } catch(e) { return []; }
+    },
+
+    // ── Get current player's best score from chain ────────
+    async getPlayerScore() {
+      if (!account) return null;
+      try {
+        const raw = await readContract('get_score', [account]);
+        return raw ? JSON.parse(raw) : null;
+      } catch(e) { return null; }
+    },
+  };
+})();
+
+// ═══════════════════════════════════════════════════════
+//  SOUND ENGINE
+// ═══════════════════════════════════════════════════════
+const SFX = (() => {
+  let ac=null, muted=false;
+  function C(){ if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended')ac.resume(); return ac; }
+  function tone(type,freq,dur,vol,atk=.005,rel=.08){ if(muted)return; const c=C(),o=c.createOscillator(),g=c.createGain(); o.type=type;o.frequency.value=freq; g.gain.setValueAtTime(0,c.currentTime);g.gain.linearRampToValueAtTime(vol,c.currentTime+atk);g.gain.setValueAtTime(vol,c.currentTime+dur-rel);g.gain.linearRampToValueAtTime(0,c.currentTime+dur); o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+dur); }
+  function sweep(type,f0,f1,dur,vol){ if(muted)return; const c=C(),o=c.createOscillator(),g=c.createGain(); o.type=type;o.frequency.setValueAtTime(f0,c.currentTime);o.frequency.exponentialRampToValueAtTime(f1,c.currentTime+dur);g.gain.setValueAtTime(vol,c.currentTime);g.gain.linearRampToValueAtTime(0,c.currentTime+dur);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+dur); }
+  function noise(dur,vol,hp=600){ if(muted)return; const c=C(),buf=c.createBuffer(1,c.sampleRate*dur,c.sampleRate),d=buf.getChannelData(0); for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1; const src=c.createBufferSource();src.buffer=buf; const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=hp; const g=c.createGain();g.gain.setValueAtTime(vol,c.currentTime);g.gain.linearRampToValueAtTime(0,c.currentTime+dur);src.connect(f);f.connect(g);g.connect(c.destination);src.start();src.stop(c.currentTime+dur); }
+  return {
+    toggle(){ muted=!muted;return muted; },
+    start()   { [200,300,450,680].forEach((f,i)=>setTimeout(()=>tone('square',f,.11,.15,.004,.05),i*70)); },
+    token()   { tone('sine',900,.09,.2,.002,.06);setTimeout(()=>tone('sine',1350,.1,.16,.002,.07),45); },
+    hit()     { sweep('sawtooth',200,38,.22,.32);noise(.18,.22,180); },
+    levelUp() { [260,330,390,520,660].forEach((f,i)=>setTimeout(()=>tone('square',f,.2,.13,.005,.08),i*65));setTimeout(()=>tone('sine',1040,.28,.18,.01,.16),360); },
+    gameOver(){ [430,340,255,170].forEach((f,i)=>setTimeout(()=>tone('sawtooth',f,.28,.18,.01,.18),i*190));setTimeout(()=>noise(.38,.1,80),650); },
+    click()   { tone('square',460,.04,.1,.001,.03); },
+    pulse()   { tone('sine',52,.16,.04,.01,.12); },
+    chainOk() { [440,660,880].forEach((f,i)=>setTimeout(()=>tone('sine',f,.1,.12,.002,.06),i*60)); },
+  };
+})();
+
+// ═══════════════════════════════════════════════════════
+//  STARFIELD
+// ═══════════════════════════════════════════════════════
+(()=>{
+  const c=document.getElementById('starfield'),x=c.getContext('2d');
+  let S=[];
+  function resize(){ c.width=innerWidth;c.height=innerHeight; S=Array.from({length:130},()=>({x:Math.random()*c.width,y:Math.random()*c.height,r:Math.random()*1.1,a:Math.random(),s:Math.random()*.003+.001})); }
+  function draw(){ x.clearRect(0,0,c.width,c.height); S.forEach(s=>{s.a+=s.s;if(s.a>1||s.a<0)s.s*=-1;x.beginPath();x.arc(s.x,s.y,s.r,0,Math.PI*2);x.fillStyle=`rgba(180,200,255,${s.a*.55})`;x.fill();}); requestAnimationFrame(draw); }
+  addEventListener('resize',resize);resize();draw();
+})();
+
+// ═══════════════════════════════════════════════════════
+//  GAME ENGINE
+// ═══════════════════════════════════════════════════════
+const canvas=document.getElementById('gameCanvas');
+const ctx=canvas.getContext('2d');
+const CW=500,CH=400;
+canvas.width=CW;canvas.height=CH;
+
+const LB_KEY='genlayer_lb_v1';
+let state='welcome';
+let playerName='',score=0,tokens=0,lives=3,level=1;
+let gameTime=0,bestScore=0;
+let invincible=false,invincTimer=0,pulseTimer=0;
+const P={x:CW/2,y:CH/2,vx:0,vy:0};
+let tX=CW/2,tY=CH/2,useMouse=false;
+const PS=14;
+let nodes=[],tokenObjs=[],particles=[];
+let lastTime=0,nodeTimer=0,tokenTimer=0,scoreTimer=0,timeTimer=0;
+const keys={},dpad={up:false,down:false,left:false,right:false};
+
+// Leaderboard (local)
+let lbTab='local';
+function getLB(){ try{return JSON.parse(localStorage.getItem(LB_KEY))||[];}catch{return[];} }
+function saveLBLocal(name,sc){ let lb=getLB();lb.push({name,score:sc});lb.sort((a,b)=>b.score-a.score);lb=lb.slice(0,10);localStorage.setItem(LB_KEY,JSON.stringify(lb));if(lbTab==='local')renderLBLocal(); bestScore=lb[0]?.score||0;refreshBest(); }
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function refreshBest(){ document.getElementById('hud-best').textContent=bestScore.toLocaleString(); document.getElementById('mob-best').textContent=bestScore.toLocaleString(); }
+
+function switchTab(tab){
+  lbTab=tab;
+  document.getElementById('tab-local').classList.toggle('active',tab==='local');
+  document.getElementById('tab-chain').classList.toggle('active',tab==='chain');
+  if(tab==='local') renderLBLocal(); else renderLBChain();
+}
+
+function renderLBLocal(){
+  const lb=getLB(),el=document.getElementById('lb-body');
+  if(!lb.length){el.innerHTML='<div class="lb-empty">NO LOCAL SCORES YET</div>';return;}
+  el.innerHTML=lb.slice(0,5).map((e,i)=>{
+    const rc=i<3?` r${i+1}`:''; const m=i===0?'🥇':i===1?'🥈':i===2?'🥉':`#${i+1}`;
+    return `<div class="lb-row"><div class="lb-rank${rc}">${m}</div><div class="lb-name">${esc(e.name)}</div><div class="lb-score">${e.score.toLocaleString()}</div></div>`;
+  }).join('');
+}
+
+async function renderLBChain(){
+  const el=document.getElementById('lb-body');
+  if(!Chain.isConnected()){
+    el.innerHTML='<div class="lb-empty">CONNECT WALLET TO VIEW ON-CHAIN SCORES</div>';
+    return;
+  }
+  el.innerHTML='<div class="lb-empty">LOADING FROM BRADBURY...</div>';
+  try{
+    const lb=await Chain.getLeaderboard();
+    if(!lb||!lb.length){el.innerHTML='<div class="lb-empty">NO ON-CHAIN SCORES YET — BE FIRST!</div>';return;}
+    el.innerHTML=lb.slice(0,5).map((e,i)=>{
+      const rc=i<3?` r${i+1}`:''; const m=i===0?'🥇':i===1?'🥈':i===2?'🥉':`#${i+1}`;
+      const shortAddr=e.player.slice(0,6)+'…'+e.player.slice(-4);
+      return `<div class="lb-row">
+        <div class="lb-rank${rc}">${m}</div>
+        <div class="lb-name">${shortAddr}</div>
+        <div class="lb-score">${Number(e.score).toLocaleString()}</div>
+        <div class="lb-tokens">◆${e.tokens}</div>
+      </div>`;
+    }).join('');
+  }catch(e){ el.innerHTML=`<div class="lb-empty">CHAIN ERROR: ${e.message}</div>`; }
+}
+
+function updateHUD(){
+  document.getElementById('hud-tokens').textContent=tokens;
+  document.getElementById('hud-score').textContent=score.toLocaleString();
+  document.getElementById('hud-level').textContent=level;
+  const m=Math.floor(gameTime/60),s=Math.floor(gameTime%60);
+  document.getElementById('hud-time').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  for(let i=1;i<=3;i++) document.getElementById(`l${i}`).classList.toggle('lost',i>lives);
+}
+
+// ── Game flow ──
+function initGame(){ score=0;tokens=0;lives=3;level=1;gameTime=0;invincible=false;invincTimer=0;pulseTimer=0;nodes=[];tokenObjs=[];particles=[];nodeTimer=0;tokenTimer=0;scoreTimer=0;timeTimer=0;P.x=CW/2;P.y=CH/2;P.vx=0;P.vy=0;tX=CW/2;tY=CH/2;updateHUD(); }
+
+function startGame(){
+  playerName=(document.getElementById('player-name').value.trim()||'PLAYER').toUpperCase();
+  initGame();
+  document.getElementById('scr-welcome').classList.add('hidden');
+  document.getElementById('scr-gameover').classList.add('hidden');
+  state='playing'; SFX.start();
+  lastTime=performance.now(); requestAnimationFrame(loop);
+}
+
+async function doGameOver(){
+  state='gameover'; SFX.gameOver();
+  document.getElementById('go-score').textContent=score.toLocaleString();
+  document.getElementById('go-tokens').textContent=tokens;
+
+  // Reset game-over UI state
+  const cr=document.getElementById('chain-result');
+  cr.className='chain-result'; cr.style.display='none';
+  document.getElementById('tx-link').classList.remove('show');
+  document.getElementById('new-record').classList.remove('show');
+  document.getElementById('btn-submit-score').classList.remove('show');
+
+  document.getElementById('scr-gameover').classList.remove('hidden');
+
+  // Save locally
+  saveLBLocal(playerName, score);
+
+  if(Chain.isConnected()){
+    const sv=document.getElementById('saving');
+    sv.classList.add('on');
+
+    // Check if this is a new personal best on-chain
+    try {
+      const existing = await Chain.getPlayerScore();
+      if (!existing || score > Number(existing.score)) {
+        document.getElementById('new-record').classList.add('show');
+      }
+    } catch(_) {}
+
+    sv.classList.remove('on');
+
+    // Show the submit button — let player choose to submit
+    const submitBtn = document.getElementById('btn-submit-score');
+    submitBtn.classList.add('show');
+    submitBtn.disabled = false;
+    submitBtn.textContent = '⬡ SAVE TO BRADBURY';
+  }
+}
+
+// ── Manual score submit (called by button) ──
+async function submitScoreToChain(){
+  const submitBtn = document.getElementById('btn-submit-score');
+  const cr        = document.getElementById('chain-result');
+  const sv        = document.getElementById('saving');
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = '⬡ SUBMITTING...';
+  sv.classList.add('on');
+  cr.style.display='none'; cr.className='chain-result';
+
+  try {
+    const res = await Chain.submitScore(score, tokens);
+    sv.classList.remove('on');
+
+    if (res && res.txHash) {
+      submitBtn.textContent = '⏳ CONFIRMING...';
+      cr.textContent = '⬡ Transaction sent — awaiting confirmation...';
+      cr.className='chain-result show warn'; cr.style.display='';
+
+      // Set explorer link immediately
+      const txLink = document.getElementById('tx-link');
+      txLink.href = `${BRADBURY_EXPLORER}/tx/${res.txHash}`;
+      txLink.classList.add('show');
+
+      // Poll for finality
+      try {
+        await Chain.waitForTx(res.txHash);
+        cr.textContent = '✓ Score saved on Bradbury testnet!';
+        cr.className='chain-result show ok'; cr.style.display='';
+        submitBtn.textContent = '✓ SAVED ON-CHAIN';
+        SFX.chainOk();
+        // Refresh the chain leaderboard
+        if(lbTab==='chain') renderLBChain();
+      } catch(e) {
+        cr.textContent = '⚠ Confirmation timeout — check explorer for tx status.';
+        cr.className='chain-result show warn'; cr.style.display='';
+        submitBtn.textContent = '⬡ RETRY';
+        submitBtn.disabled = false;
+      }
+    } else {
+      cr.textContent = '⬡ Score submitted to GenLayer Bradbury.';
+      cr.className='chain-result show ok'; cr.style.display='';
+      submitBtn.textContent = '✓ SAVED ON-CHAIN';
+      SFX.chainOk();
+    }
+  } catch(e) {
+    sv.classList.remove('on');
+    cr.textContent = '⚠ Submit failed: ' + e.message;
+    cr.className='chain-result show err'; cr.style.display='';
+    submitBtn.textContent = '⬡ RETRY';
+    submitBtn.disabled = false;
+  }
+}
+
+function retry(){ SFX.click(); document.getElementById('scr-gameover').classList.add('hidden'); initGame();state='playing';SFX.start();lastTime=performance.now();requestAnimationFrame(loop); }
+function goMenu(){ SFX.click(); document.getElementById('scr-gameover').classList.add('hidden');document.getElementById('scr-welcome').classList.remove('hidden');state='welcome'; }
+
+// ── Difficulty ──
+function diff(){ const l=Math.min(level,15); return {spawnInt:Math.max(.38,1.7-l*.087),nodeSpd:1.4+l*.23,tokInt:Math.max(1.4,3.4-l*.1),plrSpd:3.2+l*.05,scoreSec:5+l*2,lvlThresh:level*800+500}; }
+
+// ── Spawn ──
+function spawnNode(){ const d=diff(),side=Math.floor(Math.random()*4),spd=d.nodeSpd*(0.8+Math.random()*.4),ang=Math.random()*Math.PI*.5-Math.PI*.25;let x,y,vx,vy;if(side===0){x=-10;y=Math.random()*CH;vx=Math.cos(ang)*spd;vy=Math.sin(ang)*spd;}else if(side===1){x=CW+10;y=Math.random()*CH;vx=-Math.cos(ang)*spd;vy=Math.sin(ang)*spd;}else if(side===2){y=-10;x=Math.random()*CW;vy=Math.cos(ang)*spd;vx=Math.sin(ang)*spd;}else{y=CH+10;x=Math.random()*CW;vy=-Math.cos(ang)*spd;vx=Math.sin(ang)*spd;}nodes.push({x,y,vx,vy,r:7+Math.random()*4,homing:level>=5&&Math.random()<.25,pulse:Math.random()*Math.PI*2}); }
+function spawnToken(){ const m=40;tokenObjs.push({x:m+Math.random()*(CW-m*2),y:m+Math.random()*(CH-m*2),r:8,pulse:Math.random()*Math.PI*2,life:8}); }
+function burst(x,y,col,n=8){ for(let i=0;i<n;i++){const a=(Math.PI*2*i/n)+Math.random()*.5,s=1+Math.random()*3;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,decay:.03+Math.random()*.04,r:2+Math.random()*2,col});} }
+function flashScreen(){ const f=document.getElementById('flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),110); }
+function levelUp(){ level++;SFX.levelUp();const b=document.getElementById('lvlbanner');b.textContent=`LEVEL ${level}`;b.classList.add('show');setTimeout(()=>b.classList.remove('show'),1800);burst(CW/2,CH/2,'#7b2fff',30); }
+function dst(a,b){const dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy);}
+
+// ── Loop ──
+function loop(ts){ if(state!=='playing')return;const dt=Math.min((ts-lastTime)/1000,.05);lastTime=ts;update(dt);render();requestAnimationFrame(loop); }
+
+function update(dt){
+  const d=diff();
+  if(useMouse){ const dx=tX-P.x,dy=tY-P.y,ds=Math.sqrt(dx*dx+dy*dy);if(ds>2){P.vx=(dx/ds)*d.plrSpd;P.vy=(dy/ds)*d.plrSpd;}else{P.vx=0;P.vy=0;} }
+  else{ let mx=0,my=0;if(keys['ArrowLeft']||keys['a']||keys['A']||dpad.left)mx-=1;if(keys['ArrowRight']||keys['d']||keys['D']||dpad.right)mx+=1;if(keys['ArrowUp']||keys['w']||keys['W']||dpad.up)my-=1;if(keys['ArrowDown']||keys['s']||keys['S']||dpad.down)my+=1;const mg=Math.sqrt(mx*mx+my*my)||1;P.vx=(mx/mg)*d.plrSpd;P.vy=(my/mg)*d.plrSpd; }
+  P.x=Math.max(PS,Math.min(CW-PS,P.x+P.vx)); P.y=Math.max(PS,Math.min(CH-PS,P.y+P.vy));
+  if(invincible){invincTimer-=dt;if(invincTimer<=0)invincible=false;}
+  scoreTimer+=dt;if(scoreTimer>=1){scoreTimer-=1;score+=d.scoreSec;}
+  timeTimer+=dt;if(timeTimer>=.5){timeTimer-=.5;gameTime+=.5;updateHUD();}
+  if(score>=d.lvlThresh*level)levelUp();
+  pulseTimer+=dt;if(pulseTimer>=3.2){pulseTimer=0;SFX.pulse();}
+  nodeTimer+=dt;if(nodeTimer>=d.spawnInt){nodeTimer=0;const n=Math.min(1+Math.floor(level/4),3);for(let i=0;i<n;i++)spawnNode();}
+  tokenTimer+=dt;if(tokenTimer>=d.tokInt&&tokenObjs.length<4){tokenTimer=0;spawnToken();}
+  for(let i=nodes.length-1;i>=0;i--){ const n=nodes[i];n.pulse+=dt*3;if(n.homing){const dx=P.x-n.x,dy=P.y-n.y,ds=Math.sqrt(dx*dx+dy*dy)||1;n.vx+=(dx/ds)*.08;n.vy+=(dy/ds)*.08;const sp=Math.sqrt(n.vx*n.vx+n.vy*n.vy),cap=diff().nodeSpd*1.3;if(sp>cap){n.vx=(n.vx/sp)*cap;n.vy=(n.vy/sp)*cap;}}n.x+=n.vx;n.y+=n.vy;if(n.x<-60||n.x>CW+60||n.y<-60||n.y>CH+60){nodes.splice(i,1);continue;}if(!invincible&&dst(n,P)<n.r+PS-2){nodes.splice(i,1);burst(P.x,P.y,'#ff2f7b',12);flashScreen();SFX.hit();lives--;invincible=true;invincTimer=2;updateHUD();if(lives<=0){state='dead';setTimeout(doGameOver,600);return;}}}
+  for(let i=tokenObjs.length-1;i>=0;i--){ const t=tokenObjs[i];t.pulse+=dt*2;t.life-=dt;if(t.life<=0){tokenObjs.splice(i,1);continue;}if(dst(t,P)<t.r+PS){burst(t.x,t.y,'#ffd700',8);tokenObjs.splice(i,1);tokens++;score+=50+level*10;SFX.token();updateHUD();}}
+  for(let i=particles.length-1;i>=0;i--){ const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vx*=.95;p.vy*=.95;p.life-=p.decay;if(p.life<=0)particles.splice(i,1);}
+}
+
+function render(){
+  ctx.clearRect(0,0,CW,CH);
+  ctx.strokeStyle='rgba(15,42,94,.3)';ctx.lineWidth=.5;
+  for(let x=0;x<=CW;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,CH);ctx.stroke();}
+  for(let y=0;y<=CH;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(CW,y);ctx.stroke();}
+  ctx.strokeStyle='rgba(0,240,255,.26)';ctx.lineWidth=1.5;
+  [[0,0,1,1],[CW,0,-1,1],[0,CH,1,-1],[CW,CH,-1,-1]].forEach(([cx,cy,sx,sy])=>{ctx.beginPath();ctx.moveTo(cx+sx*20,cy);ctx.lineTo(cx,cy);ctx.lineTo(cx,cy+sy*20);ctx.stroke();});
+  particles.forEach(p=>{ctx.globalAlpha=p.life;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();});ctx.globalAlpha=1;
+  tokenObjs.forEach(t=>{ const pls=Math.sin(t.pulse)*.3+.7;ctx.globalAlpha=pls*Math.min(1,t.life*.5);const gr=ctx.createRadialGradient(t.x,t.y,0,t.x,t.y,t.r*3);gr.addColorStop(0,'rgba(255,215,0,.42)');gr.addColorStop(1,'transparent');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(t.x,t.y,t.r*3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffd700';ctx.shadowColor='#ffd700';ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(t.x,t.y-t.r);ctx.lineTo(t.x+t.r*.6,t.y);ctx.lineTo(t.x,t.y+t.r);ctx.lineTo(t.x-t.r*.6,t.y);ctx.closePath();ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;});
+  nodes.forEach(n=>{ const pls=Math.sin(n.pulse)*.25+.75,r=n.r*pls,col=n.homing?'#ff8c00':'#ff2f7b',colA=n.homing?'rgba(255,140,0,.4)':'rgba(255,47,123,.36)';const gr=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r*2.5);gr.addColorStop(0,colA);gr.addColorStop(1,'transparent');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(n.x,n.y,r*2.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.fillStyle=n.homing?'rgba(255,140,0,.25)':'rgba(255,47,123,.2)';ctx.shadowColor=col;ctx.shadowBlur=12;ctx.beginPath();ctx.arc(n.x,n.y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle=n.homing?'#ffb347':'#ff6ba8';ctx.shadowBlur=4;ctx.beginPath();ctx.arc(n.x,n.y,r*.35,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;});
+  const blink=invincible&&Math.floor(Date.now()/120)%2===0;
+  if(!blink){ const t=Date.now()/1000;const gr=ctx.createRadialGradient(P.x,P.y,0,P.x,P.y,PS*2.5);gr.addColorStop(0,'rgba(0,240,255,.3)');gr.addColorStop(1,'transparent');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(P.x,P.y,PS*2.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(0,240,255,.32)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(P.x,P.y,PS+5+Math.sin(t*3)*2,0,Math.PI*2);ctx.stroke();ctx.shadowColor='#00f0ff';ctx.shadowBlur=16;ctx.strokeStyle='#00f0ff';ctx.fillStyle='rgba(0,240,255,.13)';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<6;i++){const a=(Math.PI/3)*i+t*.5;const fx=P.x+Math.cos(a)*PS,fy=P.y+Math.sin(a)*PS;i===0?ctx.moveTo(fx,fy):ctx.lineTo(fx,fy);}ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#00f0ff';ctx.shadowBlur=8;ctx.beginPath();ctx.arc(P.x,P.y,3,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}
+  ctx.fillStyle='rgba(0,240,255,.62)';ctx.font='11px "Share Tech Mono"';ctx.textAlign='left';ctx.fillText('GL',10,18);ctx.textAlign='right';ctx.fillStyle='rgba(255,215,0,.72)';ctx.fillText(`◆ ${tokens}`,CW-10,18);ctx.textAlign='left';
+  if(Chain.isConnected()){ ctx.fillStyle='rgba(0,255,136,.6)';ctx.font='9px "Share Tech Mono"';ctx.textAlign='right';ctx.fillText('⬡ BRADBURY',CW-10,CH-8);ctx.textAlign='left'; }
+}
+
+// ═══════════════════════════════════════════════════════
+//  INPUT
+// ═══════════════════════════════════════════════════════
+document.addEventListener('keydown',e=>{keys[e.key]=true;useMouse=false;if(e.key===' '||e.key==='Enter')e.preventDefault();});
+document.addEventListener('keyup',e=>{keys[e.key]=false;});
+canvas.addEventListener('mousemove',e=>{ const r=canvas.getBoundingClientRect();tX=(e.clientX-r.left)*(CW/r.width);tY=(e.clientY-r.top)*(CH/r.height);useMouse=true; });
+canvas.addEventListener('touchmove',e=>{ e.preventDefault();const r=canvas.getBoundingClientRect();tX=(e.touches[0].clientX-r.left)*(CW/r.width);tY=(e.touches[0].clientY-r.top)*(CH/r.height);useMouse=true; },{passive:false});
+
+function bindDP(id,dir){ const el=document.getElementById(id);const on=e=>{e.preventDefault();dpad[dir]=true;el.classList.add('on');useMouse=false;};const off=e=>{e.preventDefault();dpad[dir]=false;el.classList.remove('on');};el.addEventListener('touchstart',on,{passive:false});el.addEventListener('touchend',off,{passive:false});el.addEventListener('mousedown',on);el.addEventListener('mouseup',off);el.addEventListener('mouseleave',off); }
+bindDP('dp-up','up');bindDP('dp-down','down');bindDP('dp-left','left');bindDP('dp-right','right');
+
+document.getElementById('btn-start').addEventListener('click',startGame);
+document.getElementById('player-name').addEventListener('keydown',e=>{if(e.key==='Enter')startGame();});
+document.getElementById('btn-retry').addEventListener('click',retry);
+document.getElementById('btn-menu').addEventListener('click',goMenu);
+document.getElementById('btn-mute').addEventListener('click',()=>{ const m=SFX.toggle();const b=document.getElementById('btn-mute');b.textContent=m?'🔇':'🔊';b.classList.toggle('muted',m); });
+
+// Bradbury wallet connect
+document.getElementById('btn-connect').addEventListener('click', async () => {
+  const btn    = document.getElementById('btn-connect');
+  const status = document.getElementById('wallet-status');
+  btn.disabled = true;
+  btn.textContent = 'CONNECTING...';
+  status.textContent = 'CONNECTING...';
+  status.className = '';
+  try {
+    const account = await Chain.connect();
+    SFX.chainOk();
+    // Auto-load chain leaderboard if that tab is active
+    if(lbTab==='chain') renderLBChain();
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = 'CONNECT WALLET';
+    status.textContent = 'ERROR: ' + e.message;
+    status.className = '';
+  }
+});
+
+// Submit score button on game over
+document.getElementById('btn-submit-score').addEventListener('click', submitScoreToChain);
+
+// ── Boot ─────────────────────────────────────────────
+(()=>{
+  renderLBLocal();
+  bestScore=getLB()[0]?.score||0;
+  refreshBest(); updateHUD(); render();
+})();
+</script>
+</body>
+</html>
